@@ -234,6 +234,16 @@
   .btn svg{width:15px;height:15px;stroke:currentColor;stroke-width:2.4;fill:none}
   .btn-primary{background:var(--coral);color:#fff;box-shadow:0 10px 24px rgba(219,73,73,.28)}
   .btn-primary:hover{box-shadow:0 14px 28px rgba(219,73,73,.36)}
+  .btn:disabled{cursor:wait;opacity:.75;transform:none;box-shadow:none}
+  .btn-primary[aria-busy="true"] svg{display:none}
+  .btn-primary[aria-busy="true"]::after{
+    content:"";width:15px;height:15px;box-sizing:border-box;border:2px solid currentColor;
+    border-right-color:transparent;border-radius:50%;animation:submitSpin .75s linear infinite
+  }
+  @keyframes submitSpin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){
+    .btn-primary[aria-busy="true"]::after{animation:none}
+  }
   .btn-ghost{background:transparent;color:var(--ink);border:1.5px solid var(--border);box-shadow:none}
   .btn-ghost:hover{border-color:rgba(22,22,11,.3);background:rgba(22,22,11,.03)}
 
@@ -1106,7 +1116,7 @@
       Back
     </button>
     <button class="btn btn-primary" onclick="finishAustraliaApplication()">
-      Register interest
+      <span>Register interest</span>
       <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
   </div>
@@ -1278,6 +1288,29 @@
   }
 
   // ── SUBMIT TO GOOGLE SHEETS ──
+  async function sendApplication() {
+    var screen = document.querySelector('.step-screen.active');
+    var button = screen.querySelector('.btn-row .btn-primary');
+    if (button.disabled) return;
+
+    var back = screen.querySelector('.btn-row .btn-ghost');
+    var label = button.querySelector('span');
+    var originalLabel = label.textContent;
+    showApplicationError(screen, '');
+    button.disabled = true;
+    back.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    label.textContent = 'Sending…';
+    try {
+      if (await submitApplication()) goToStep(4);
+    } finally {
+      label.textContent = originalLabel;
+      button.removeAttribute('aria-busy');
+      button.disabled = false;
+      back.disabled = false;
+    }
+  }
+
   function submitApplication() {
     var d = formData;
     var body = {
@@ -1321,8 +1354,7 @@
       .then(function(data) {
         console.log('[APPLY] Response:', JSON.stringify(data));
         if (data.error) {
-          console.error('[APPLY] Error:', data.error);
-          return false;
+          throw new Error(data.error);
         } else {
           console.log('[APPLY] Submitted');
           trackApplicationEvent('Application Posted', 'application-posted');
@@ -1515,9 +1547,7 @@
     if (flow === 'elsewhere') {
       captureFormData();
       trackApplicationEvent('Application Finished', 'application-finished');
-      submitApplication().then(function(submitted) {
-        if (submitted) goToStep(4);
-      });
+      sendApplication();
     } else {
       goToStep(3);
     }
@@ -1556,9 +1586,7 @@
 
     captureFormData();
     trackApplicationEvent('Application Finished', 'application-finished');
-    submitApplication().then(function(submitted) {
-      if (submitted) goToStep(4);
-    });
+    sendApplication();
   }
 
   // ── FILE HANDLING ──
